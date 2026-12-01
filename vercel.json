@@ -1,7 +1,7 @@
 {
   "rewrites": [
-    { "source": "/INDIE_KIDS_X_BAANNAA", "destination": "/api/og?event=1" },
-    { "source": "/INDIE_KIDS_3", "destination": "/api/og?event=2" },
+    { "source": "/", "destination": "/api/og" },
+    { "source": "/INDIE_KIDS_3", "destination": "/api/og" },
     { "source": "/(.*)", "destination": "/index.html" }
   ]
 }

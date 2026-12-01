@@ -13,14 +13,16 @@ const EVENT_CONFIG = {
     name: 'อินดี้คิดส์ปาร์ตี้ 3',
     shortName: 'INDIE KIDS 3',
     onlinePrice: 150,
-    promoPairPrice: 250
+    promoPairPrice: 250,
+    promoEndDate: '2026-11-30T23:59:59+07:00'
   }
 };
 
-// คำนวณยอดเงินที่ลูกค้าต้องโอนจริง (โปรคู่เฉพาะตอนเลือก 2 ใบ)
 function getExpectedPayment(booking) {
-  const cfg = EVENT_CONFIG[booking.event_id] || { onlinePrice: 150, promoPairPrice: 250 };
-  const isPromo = Boolean(cfg.promoPairPrice && booking.quantity === 2);
+  const cfg = EVENT_CONFIG[booking.event_id] || { onlinePrice: 150 };
+  const isWithinPromoTime =
+    !cfg.promoEndDate || new Date(booking.created_at) <= new Date(cfg.promoEndDate);
+  const isPromo = Boolean(cfg.promoPairPrice && booking.quantity === 2 && isWithinPromoTime);
   const amount = isPromo ? cfg.promoPairPrice : booking.quantity * cfg.onlinePrice;
   return { amount, isPromo };
 }
@@ -33,9 +35,8 @@ function Admin() {
   const [eventsList, setEventsList] = useState([]);
   const [loading, setLoading] = useState(false);
 
-  // ตัวกรองข้อมูล
   const [searchTerm, setSearchTerm] = useState('');
-  const [selectedEvent, setSelectedEvent] = useState('all');
+  const [selectedEvent, setSelectedEvent] = useState('cbea4e42-b6a6-41df-852a-377137ce9fa3');
   const [selectedStatus, setSelectedStatus] = useState('all');
 
   const ADMIN_PASSWORD = 'baannaa_admin';
@@ -117,12 +118,10 @@ function Admin() {
     }
   };
 
-  // นับจำนวนรายการรอตรวจสอบ (เฉพาะงานที่เลือกอยู่)
   const pendingCount = bookings.filter(
     (b) => (selectedEvent === 'all' || b.event_id === selectedEvent) && b.status === 'pending'
   ).length;
 
-  // กรองรายการตามงาน + สถานะ + เบอร์โทร
   const filteredBookings = bookings.filter((booking) => {
     const matchEvent = selectedEvent === 'all' || booking.event_id === selectedEvent;
     const matchStatus = selectedStatus === 'all' || booking.status === selectedStatus;
@@ -153,13 +152,12 @@ function Admin() {
       <div className={styles.container}>
         <h2 className={styles.pageTitle}>ระบบจัดการหลังบ้าน</h2>
 
-        {/* สรุปยอดบัตรคงเหลือแยกตามงาน */}
         <div className={styles.summaryBox}>
           {eventsList.length === 0 ? (
             <h3>กำลังโหลดยอดบัตร...</h3>
           ) : (
             eventsList.map((ev) => (
-              <h3 key={ev.id} style={{ margin: '6px 0', fontSize: '1.05rem' }}>
+              <h3 key={ev.id} className={styles.summaryEventTitle}>
                 {EVENT_CONFIG[ev.id]?.name || ev.title}:{' '}
                 <span className={styles.stockHighlight}>
                   {ev.total_tickets - ev.tickets_sold} / {ev.total_tickets} ใบ
@@ -169,9 +167,7 @@ function Admin() {
           )}
         </div>
 
-        {/* ตัวกรองแยกงาน และ แยกสถานะ */}
         <div className={styles.filterSection}>
-          {/* แถวที่ 1: เลือกงาน */}
           <div className={styles.filterRow}>
             <button
               type="button"
@@ -195,7 +191,6 @@ function Admin() {
             })}
           </div>
 
-          {/* แถวที่ 2: เลือกสถานะ */}
           <div className={styles.filterRow}>
             <button
               type="button"
@@ -221,7 +216,6 @@ function Admin() {
           </div>
         </div>
 
-        {/* ช่องค้นหาเบอร์โทร */}
         <div className={styles.searchBox}>
           <input
             type="tel"

@@ -8,9 +8,16 @@ import IndieKids3Ticket from './IndieKids3Ticket';
 const PROMPTPAY_ID = '0801650551';
 const ACCOUNT_NAME = 'ภูมินทร์ สุรินโยธา';
 
-// 🧮 คำนวณราคา: โปร 250฿ เฉพาะตอนเลือก 2 ใบเท่านั้น ที่เหลือใบละ 150฿
-function calculateTotal(qty, event) {
-  if (event.promoPairPrice && qty === 2) {
+// ตรวจสอบว่าอยู่ในช่วงเวลาโปรโมชั่นหรือไม่
+function isPromoValid(event, targetDate = new Date()) {
+  if (!event.promoPairPrice) return false;
+  if (!event.promoEndDate) return true;
+  return new Date(targetDate) <= new Date(event.promoEndDate);
+}
+
+// คำนวณราคา: ถ้าจอง 2 ใบในช่วงเวลาโปรโมชั่นคิด 250฿ นอกนั้นคิดใบละ 150฿
+function calculateTotal(qty, event, targetDate = new Date()) {
+  if (qty === 2 && isPromoValid(event, targetDate)) {
     return event.promoPairPrice;
   }
   return qty * event.onlinePrice;
@@ -33,7 +40,7 @@ function EventPage({ event }) {
   const [bookingSuccess, setBookingSuccess] = useState(null);
   const [slipPreview, setSlipPreview] = useState(null);
 
-  // ยอดรวมสุทธิของจำนวนบัตรที่กำลังเลือก
+  const promoActiveNow = isPromoValid(event);
   const totalAmount = calculateTotal(quantity, event);
 
   useEffect(() => {
@@ -144,7 +151,7 @@ function EventPage({ event }) {
           name: b.customer_name,
           phone: b.phone,
           quantity: b.quantity,
-          total: calculateTotal(b.quantity, event),
+          total: calculateTotal(b.quantity, event, b.created_at),
           timestamp: new Date(b.created_at).toLocaleString('th-TH'),
           status: b.status
         });
@@ -226,7 +233,7 @@ function EventPage({ event }) {
 
             <div className={styles.ticketInfo}>
               <p>ONLINE TICKET: <strong>{event.onlinePrice}฿</strong></p>
-              {event.promoPairPrice && (
+              {promoActiveNow && (
                 <p style={{ color: '#fcd34d', fontWeight: 'bold' }}>
                   🔥 PROMO มา 2 คน: {event.promoPairPrice}฿ (เฉลี่ยคนละ {event.promoPairPrice / 2}฿)
                 </p>
@@ -289,7 +296,7 @@ function EventPage({ event }) {
                 >
                   {[1, 2, 3, 4, 5].map((num) => {
                     const price = calculateTotal(num, event);
-                    const isPromo = event.promoPairPrice && num === 2;
+                    const isPromo = num === 2 && promoActiveNow;
                     return (
                       <option key={num} value={num} disabled={num > ticketsLeft}>
                         {num} ใบ ({price}฿{isPromo ? ' โปรคู่' : ''})
