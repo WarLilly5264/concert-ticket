@@ -6,7 +6,7 @@ export default async function handler(req, res) {
   const meta = {
     title: 'อินดี้คิดส์ปาร์ตี้ 3',
     description: '26 DECEMBER 2026 | จองบัตรออนไลน์ 150฿',
-    image: `${baseUrl}/indie-kids-3.jpg`,
+    image: `${baseUrl}/indie-kids-3.png`,
   };
 
   const htmlRes = await fetch(`${baseUrl}/index.html`);
