@@ -24,8 +24,26 @@ const MAIN_EVENT = {
   ],
   onlinePrice: 150,
   doorPrice: 250,
-  promoPairPrice: 250,
-  promoEndDate: '2026-11-30T23:59:59+07:00' // หมดเขตโปรคู่เมื่อวาน (30 พ.ย. 2026)
+  promos: [
+    {
+      id: 'duo',
+      label: 'โปรคู่',
+      bannerText: '🔥 PROMO มา 2 คน: 250฿ (เฉลี่ยคนละ 125฿)',
+      qty: 2,
+      price: 250,
+      startDate: '2026-11-01T00:00:00+07:00',
+      endDate: '2026-11-30T23:59:59+07:00'
+    },
+    {
+      id: 'buy3get1',
+      label: 'โปร 3 แถม 1',
+      bannerText: '🔥 PROMO 3 แถม 1: รับบัตร 4 ใบ เพียง 450฿ (ปกติ 600฿) | 8 - 16 ธ.ค. 2026',
+      qty: 4,
+      price: 450,
+      startDate: '2026-12-08T00:00:00+07:00',
+      endDate: '2026-12-16T23:59:59+07:00'
+    }
+  ]
 };
 
 function App() {

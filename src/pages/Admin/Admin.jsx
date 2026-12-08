@@ -7,24 +7,56 @@ const EVENT_CONFIG = {
     name: 'INDIE KIDS X BAANNAA',
     shortName: 'INDIE KIDS 1',
     onlinePrice: 150,
-    promoPairPrice: 250
+    promos: [
+      {
+        id: 'duo',
+        label: 'โปรคู่',
+        qty: 2,
+        price: 250
+      }
+    ]
   },
   'cbea4e42-b6a6-41df-852a-377137ce9fa3': {
     name: 'อินดี้คิดส์ปาร์ตี้ 3',
     shortName: 'INDIE KIDS 3',
     onlinePrice: 150,
-    promoPairPrice: 250,
-    promoEndDate: '2026-11-30T23:59:59+07:00'
+    promos: [
+      {
+        id: 'duo',
+        label: 'โปรคู่',
+        qty: 2,
+        price: 250,
+        startDate: '2026-11-01T00:00:00+07:00',
+        endDate: '2026-11-30T23:59:59+07:00'
+      },
+      {
+        id: 'buy3get1',
+        label: 'โปร 3 แถม 1',
+        qty: 4,
+        price: 450,
+        startDate: '2026-12-08T00:00:00+07:00',
+        endDate: '2026-12-16T23:59:59+07:00'
+      }
+    ]
   }
 };
 
 function getExpectedPayment(booking) {
-  const cfg = EVENT_CONFIG[booking.event_id] || { onlinePrice: 150 };
-  const isWithinPromoTime =
-    !cfg.promoEndDate || new Date(booking.created_at) <= new Date(cfg.promoEndDate);
-  const isPromo = Boolean(cfg.promoPairPrice && booking.quantity === 2 && isWithinPromoTime);
-  const amount = isPromo ? cfg.promoPairPrice : booking.quantity * cfg.onlinePrice;
-  return { amount, isPromo };
+  const cfg = EVENT_CONFIG[booking.event_id] || { onlinePrice: 150, promos: [] };
+  const bookedAt = new Date(booking.created_at);
+  const matchedPromo =
+    (cfg.promos || []).find(
+      (p) =>
+        p.qty === booking.quantity &&
+        (!p.startDate || bookedAt >= new Date(p.startDate)) &&
+        (!p.endDate || bookedAt <= new Date(p.endDate))
+    ) || null;
+
+  const amount = matchedPromo ? matchedPromo.price : booking.quantity * cfg.onlinePrice;
+  return {
+    amount,
+    promoLabel: matchedPromo ? matchedPromo.label : null
+  };
 }
 
 function Admin() {
@@ -235,7 +267,7 @@ function Admin() {
         ) : (
           <div className={styles.cardContainer}>
             {filteredBookings.map((booking) => {
-              const { amount, isPromo } = getExpectedPayment(booking);
+              const { amount, promoLabel } = getExpectedPayment(booking);
               return (
                 <div key={booking.id} className={styles.card}>
                   <div className={styles.cardHeader}>
@@ -256,7 +288,7 @@ function Admin() {
                     <p>
                       <strong>ยอดที่ต้องโอน:</strong>{' '}
                       <span className={styles.amountHighlight}>{amount} บาท</span>
-                      {isPromo && <span className={styles.promoTag}>🔥 โปรคู่</span>}
+                      {promoLabel && <span className={styles.promoTag}>🔥 {promoLabel}</span>}
                     </p>
                     <p><strong>วันที่:</strong> {new Date(booking.created_at).toLocaleString('th-TH')}</p>
                   </div>

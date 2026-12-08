@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import styles from './Home.module.css';
 import { supabase } from '../../lib/supabase';
 import { promptPayPayload } from '../../lib/promptpay';
@@ -8,17 +8,27 @@ import IndieKids3Ticket from './IndieKids3Ticket';
 const PROMPTPAY_ID = '0801650551';
 const ACCOUNT_NAME = 'ภูมินทร์ สุรินโยธา';
 
-// ตรวจสอบว่าอยู่ในช่วงเวลาโปรโมชั่นหรือไม่
-function isPromoValid(event, targetDate = new Date()) {
-  if (!event.promoPairPrice) return false;
-  if (!event.promoEndDate) return true;
-  return new Date(targetDate) <= new Date(event.promoEndDate);
+// ดึงรายการโปรโมชั่นที่กำลังใช้งานได้ ณ เวลาที่กำหนด
+function getActivePromos(event, targetDate = new Date()) {
+  if (!event?.promos) return [];
+  const t = new Date(targetDate);
+  return event.promos.filter(
+    (p) =>
+      (!p.startDate || t >= new Date(p.startDate)) &&
+      (!p.endDate || t <= new Date(p.endDate))
+  );
 }
 
-// คำนวณราคา: ถ้าจอง 2 ใบในช่วงเวลาโปรโมชั่นคิด 250฿ นอกนั้นคิดใบละ 150฿
+// ตรวจสอบโปรโมชั่นที่ตรงกับจำนวนบัตรและเวลาที่ทำรายการ
+function getAppliedPromo(qty, event, targetDate = new Date()) {
+  return getActivePromos(event, targetDate).find((p) => p.qty === qty) || null;
+}
+
+// คำนวณยอดชำระสุทธิตามช่วงเวลาโปรโมชั่น
 function calculateTotal(qty, event, targetDate = new Date()) {
-  if (qty === 2 && isPromoValid(event, targetDate)) {
-    return event.promoPairPrice;
+  const matchedPromo = getAppliedPromo(qty, event, targetDate);
+  if (matchedPromo) {
+    return matchedPromo.price;
   }
   return qty * event.onlinePrice;
 }
@@ -32,6 +42,7 @@ function EventPage({ event }) {
   const [phone, setPhone] = useState('');
   const [quantity, setQuantity] = useState(1);
   const [slipFile, setSlipFile] = useState(null);
+  const [isQtyDropdownOpen, setIsQtyDropdownOpen] = useState(false);
 
   const [isCheckModalOpen, setIsCheckModalOpen] = useState(false);
   const [checkPhone, setCheckPhone] = useState('');
@@ -40,8 +51,29 @@ function EventPage({ event }) {
   const [bookingSuccess, setBookingSuccess] = useState(null);
   const [slipPreview, setSlipPreview] = useState(null);
 
-  const promoActiveNow = isPromoValid(event);
+  const qtyDropdownRef = useRef(null);
+
+  const activePromosNow = getActivePromos(event);
   const totalAmount = calculateTotal(quantity, event);
+  const selectedPromo = getAppliedPromo(quantity, event);
+
+  // ปิด Dropdown อัตโนมัติเมื่อแตะพื้นที่อื่นนอกเมนู
+  useEffect(() => {
+    if (!isQtyDropdownOpen) return;
+
+    const handleClickOutside = (e) => {
+      if (qtyDropdownRef.current && !qtyDropdownRef.current.contains(e.target)) {
+        setIsQtyDropdownOpen(false);
+      }
+    };
+
+    document.addEventListener('mousedown', handleClickOutside);
+    document.addEventListener('touchstart', handleClickOutside);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('touchstart', handleClickOutside);
+    };
+  }, [isQtyDropdownOpen]);
 
   useEffect(() => {
     if (!slipFile) {
@@ -114,6 +146,7 @@ function EventPage({ event }) {
         });
 
         setIsModalOpen(false);
+        setIsQtyDropdownOpen(false);
         setName('');
         setPhone('');
         setQuantity(1);
@@ -202,7 +235,6 @@ function EventPage({ event }) {
 
           <button
             className={styles.backButton}
-            style={{ maxWidth: '380px' }}
             onClick={() => setBookingSuccess(null)}
           >
             กลับสู่หน้างาน
@@ -233,18 +265,21 @@ function EventPage({ event }) {
 
             <div className={styles.ticketInfo}>
               <p>ONLINE TICKET: <strong>{event.onlinePrice}฿</strong></p>
-              {promoActiveNow && (
-                <p style={{ color: '#fcd34d', fontWeight: 'bold' }}>
-                  🔥 PROMO มา 2 คน: {event.promoPairPrice}฿ (เฉลี่ยคนละ {event.promoPairPrice / 2}฿)
+              {activePromosNow.map((promo) => (
+                <p key={promo.id} className={styles.promoHighlight}>
+                  {promo.bannerText}
                 </p>
-              )}
+              ))}
               <p>AT DOOR: {event.doorPrice}฿</p>
             </div>
 
             <button
               className={styles.bookButton}
               disabled={typeof ticketsLeft !== 'number' || ticketsLeft <= 0}
-              onClick={() => setIsModalOpen(true)}
+              onClick={() => {
+                setIsQtyDropdownOpen(false);
+                setIsModalOpen(true);
+              }}
             >
               {ticketsLeft === 'กำลังโหลด...'
                 ? 'กำลังเชื่อมต่อ...'
@@ -286,24 +321,79 @@ function EventPage({ event }) {
                 disabled={isSubmitting}
               />
               <div className={styles.qtyRow}>
-                <label>จำนวนบัตร:</label>
-                <select
-                  className={styles.selectField}
-                  style={{ width: 'auto', minWidth: '150px' }}
-                  value={quantity}
-                  onChange={(e) => setQuantity(Number(e.target.value))}
-                  disabled={isSubmitting}
-                >
-                  {[1, 2, 3, 4, 5].map((num) => {
-                    const price = calculateTotal(num, event);
-                    const isPromo = num === 2 && promoActiveNow;
-                    return (
-                      <option key={num} value={num} disabled={num > ticketsLeft}>
-                        {num} ใบ ({price}฿{isPromo ? ' โปรคู่' : ''})
-                      </option>
-                    );
-                  })}
-                </select>
+                <label className={styles.qtyLabel}>จำนวนบัตร:</label>
+
+                <div className={styles.qtyDropdownWrapper} ref={qtyDropdownRef}>
+                  <button
+                    type="button"
+                    className={`${styles.qtyDropdownTrigger} ${isQtyDropdownOpen ? styles.qtyDropdownTriggerOpen : ''}`}
+                    onClick={() => setIsQtyDropdownOpen((prev) => !prev)}
+                    disabled={isSubmitting}
+                    aria-expanded={isQtyDropdownOpen}
+                  >
+                    <span className={styles.qtyTriggerLeft}>
+                      <span className={styles.qtyTriggerText}>
+                        {quantity} ใบ ({totalAmount}฿)
+                      </span>
+                      {selectedPromo && (
+                        <span className={styles.qtyPromoBadge}>
+                          🔥 {selectedPromo.label}
+                        </span>
+                      )}
+                    </span>
+
+                    <svg
+                      className={`${styles.qtyChevron} ${isQtyDropdownOpen ? styles.qtyChevronOpen : ''}`}
+                      width="16"
+                      height="16"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2.5"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      aria-hidden="true"
+                    >
+                      <polyline points="6 9 12 15 18 9" />
+                    </svg>
+                  </button>
+
+                  {isQtyDropdownOpen && (
+                    <div className={styles.qtyDropdownMenu} role="listbox">
+                      {[1, 2, 3, 4, 5].map((num) => {
+                        const price = calculateTotal(num, event);
+                        const appliedPromo = getAppliedPromo(num, event);
+                        const isDisabled = num > ticketsLeft;
+                        const isSelected = quantity === num;
+
+                        return (
+                          <button
+                            key={num}
+                            type="button"
+                            role="option"
+                            aria-selected={isSelected}
+                            disabled={isDisabled}
+                            className={`${styles.qtyOption} ${isSelected ? styles.qtyOptionSelected : ''} ${isDisabled ? styles.qtyOptionDisabled : ''}`}
+                            onClick={() => {
+                              setQuantity(num);
+                              setIsQtyDropdownOpen(false);
+                            }}
+                          >
+                            <span className={styles.qtyOptionText}>
+                              {num} ใบ ({price}฿)
+                            </span>
+
+                            {appliedPromo && (
+                              <span className={styles.qtyPromoBadge}>
+                                🔥 {appliedPromo.label}
+                              </span>
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
               </div>
             </div>
 
@@ -345,7 +435,10 @@ function EventPage({ event }) {
             <div className={styles.buttonGroup}>
               <button
                 className={styles.cancelButton}
-                onClick={() => setIsModalOpen(false)}
+                onClick={() => {
+                  setIsQtyDropdownOpen(false);
+                  setIsModalOpen(false);
+                }}
                 disabled={isSubmitting}
               >
                 ยกเลิก
@@ -367,9 +460,6 @@ function EventPage({ event }) {
         <div className={styles.modalOverlay}>
           <div className={styles.modalContent}>
             <h2>ตรวจสอบตั๋วของฉัน</h2>
-            <p style={{ color: '#ccc', marginBottom: '16px', fontSize: '0.9rem' }}>
-              กรอกเบอร์โทรศัพท์ที่ใช้จองงาน {event.title}
-            </p>
             <div className={styles.formGroup}>
               <input
                 type="tel"
