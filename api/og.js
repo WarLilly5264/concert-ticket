@@ -6,7 +6,7 @@ export default async function handler(req, res) {
   const meta = {
     title: 'อินดี้คิดส์ปาร์ตี้ 3',
     description: '26 DECEMBER 2026 | จองบัตรออนไลน์ 150฿',
-    image: `${baseUrl}/indie-kids-3.png`,
+    image: `${baseUrl}/indie-kids-3.jpg`,
   };
 
   const htmlRes = await fetch(`${baseUrl}/index.html`);
@@ -14,9 +14,11 @@ export default async function handler(req, res) {
 
   html = html
     .replace(/<title>.*?<\/title>/, `<title>${meta.title}</title>`)
-    .replace('content="อินดี้คิดส์ปาร์ตี้ 3"', `content="${meta.title}"`)
-    .replace('content="26 DECEMBER 2026 | จองบัตรออนไลน์ 150฿"', `content="${meta.description}"`)
-    .replace('content=""', `content="${meta.image}"`);
+    .replace(/property="og:url" content=".*?"/, `property="og:url" content="${baseUrl}/"`)
+    .replace(/property="og:title" content=".*?"/, `property="og:title" content="${meta.title}"`)
+    .replace(/property="og:description" content=".*?"/, `property="og:description" content="${meta.description}"`)
+    .replace(/property="og:image" content=".*?"/, `property="og:image" content="${meta.image}"`)
+    .replace(/name="twitter:image" content=".*?"/, `name="twitter:image" content="${meta.image}"`);
 
   res.setHeader('Content-Type', 'text/html; charset=utf-8');
   res.status(200).send(html);
