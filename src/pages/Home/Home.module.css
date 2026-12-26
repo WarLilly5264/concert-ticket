@@ -730,3 +730,25 @@ background-color: #444;
   white-space: nowrap;
   flex-shrink: 0;
 }
+/* --- สถานะปิดรับจองบัตรออนไลน์ --- */
+.salesClosedNotice {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(248, 113, 113, 0.45);
+  background-color: rgba(239, 68, 68, 0.14);
+  color: #fca5a5;
+  font-size: 0.9rem;
+  font-weight: 600;
+  text-align: center;
+  line-height: 1.45;
+}
+
+.bookButtonClosed,
+.bookButtonClosed:disabled {
+  background-color: #27272a;
+  color: #e4e4e7;
+  border: 1px solid #52525b;
+  cursor: not-allowed;
+  opacity: 0.9;
+}

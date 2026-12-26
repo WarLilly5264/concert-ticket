@@ -33,8 +33,21 @@ function calculateTotal(qty, event, targetDate = new Date()) {
   return qty * event.onlinePrice;
 }
 
+// ตรวจสอบว่าเลยเวลาปิดรับจองบัตรออนไลน์แล้วหรือไม่
+function isSalesClosedByDate(salesCloseDate, targetDate = new Date()) {
+  if (!salesCloseDate) return false;
+  const closeTime = new Date(salesCloseDate).getTime();
+  if (Number.isNaN(closeTime)) return false;
+  return new Date(targetDate).getTime() >= closeTime;
+}
+
 function EventPage({ event }) {
+  const salesCloseDate = event?.salesCloseDate;
+
   const [ticketsLeft, setTicketsLeft] = useState('กำลังโหลด...');
+  const [isSalesClosed, setIsSalesClosed] = useState(() =>
+    isSalesClosedByDate(salesCloseDate)
+  );
 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -56,6 +69,41 @@ function EventPage({ event }) {
   const activePromosNow = getActivePromos(event);
   const totalAmount = calculateTotal(quantity, event);
   const selectedPromo = getAppliedPromo(quantity, event);
+
+  // อัปเดตสถานะปิดขายออนไลน์อัตโนมัติเมื่อถึงเวลาที่กำหนด (ไม่ต้องรีเฟรชหน้า)
+  useEffect(() => {
+    let timerId = null;
+
+    const checkAndSchedule = () => {
+      if (isSalesClosedByDate(salesCloseDate)) {
+        setIsSalesClosed(true);
+        setIsQtyDropdownOpen(false);
+        return;
+      }
+
+      setIsSalesClosed(false);
+      if (!salesCloseDate) return;
+
+      const closeTime = new Date(salesCloseDate).getTime();
+      if (Number.isNaN(closeTime)) return;
+
+      const remainingMs = closeTime - Date.now();
+      if (remainingMs <= 0) {
+        setIsSalesClosed(true);
+        setIsQtyDropdownOpen(false);
+        return;
+      }
+
+      // จำกัดค่าไม่เกินขีดจำกัด 32-bit signed int ของ setTimeout (~24.8 วัน)
+      const delay = Math.min(remainingMs, 2147483647);
+      timerId = setTimeout(checkAndSchedule, delay);
+    };
+
+    checkAndSchedule();
+    return () => {
+      if (timerId) clearTimeout(timerId);
+    };
+  }, [salesCloseDate]);
 
   // ปิด Dropdown อัตโนมัติเมื่อแตะพื้นที่อื่นนอกเมนู
   useEffect(() => {
@@ -109,6 +157,14 @@ function EventPage({ event }) {
 
   const handleBooking = async () => {
     if (!name || !phone || !slipFile || !event.dbId) return;
+
+    if (isSalesClosedByDate(salesCloseDate)) {
+      setIsSalesClosed(true);
+      setIsModalOpen(false);
+      setIsQtyDropdownOpen(false);
+      alert(`ปิดรับจองบัตรออนไลน์แล้ว กรุณาซื้อบัตรที่หน้างาน (${event.doorPrice}฿)`);
+      return;
+    }
 
     setIsSubmitting(true);
     try {
@@ -265,23 +321,35 @@ function EventPage({ event }) {
 
             <div className={styles.ticketInfo}>
               <p>ONLINE TICKET: <strong>{event.onlinePrice}฿</strong></p>
-              {activePromosNow.map((promo) => (
-                <p key={promo.id} className={styles.promoHighlight}>
-                  {promo.bannerText}
-                </p>
-              ))}
+              {!isSalesClosed &&
+                activePromosNow.map((promo) => (
+                  <p key={promo.id} className={styles.promoHighlight}>
+                    {promo.bannerText}
+                  </p>
+                ))}
               <p>AT DOOR: {event.doorPrice}฿</p>
+              {isSalesClosed && (
+                <p className={styles.salesClosedNotice}>
+                  ปิดรับจองบัตรออนไลน์แล้ว กรุณาซื้อบัตรได้ที่หน้างาน ({event.doorPrice}฿)
+                </p>
+              )}
             </div>
 
             <button
-              className={styles.bookButton}
-              disabled={typeof ticketsLeft !== 'number' || ticketsLeft <= 0}
+              className={`${styles.bookButton} ${isSalesClosed ? styles.bookButtonClosed : ''}`}
+              disabled={isSalesClosed || typeof ticketsLeft !== 'number' || ticketsLeft <= 0}
               onClick={() => {
+                if (isSalesClosedByDate(salesCloseDate)) {
+                  setIsSalesClosed(true);
+                  return;
+                }
                 setIsQtyDropdownOpen(false);
                 setIsModalOpen(true);
               }}
             >
-              {ticketsLeft === 'กำลังโหลด...'
+              {isSalesClosed
+                ? `ปิดจองออนไลน์ • ซื้อหน้างาน ${event.doorPrice}฿`
+                : ticketsLeft === 'กำลังโหลด...'
                 ? 'กำลังเชื่อมต่อ...'
                 : ticketsLeft > 0
                 ? 'จองบัตรเลย'
@@ -303,6 +371,11 @@ function EventPage({ event }) {
         <div className={styles.modalOverlay}>
           <div className={styles.modalContent}>
             <h2>{event.title}</h2>
+            {isSalesClosed && (
+              <p className={styles.salesClosedNotice}>
+                ปิดรับจองบัตรออนไลน์แล้ว กรุณาซื้อบัตรได้ที่หน้างาน ({event.doorPrice}฿)
+              </p>
+            )}
             <div className={styles.formGroup}>
               <input
                 type="text"
@@ -310,7 +383,7 @@ function EventPage({ event }) {
                 className={styles.inputField}
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                disabled={isSubmitting}
+                disabled={isSubmitting || isSalesClosed}
               />
               <input
                 type="tel"
@@ -318,7 +391,7 @@ function EventPage({ event }) {
                 className={styles.inputField}
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
-                disabled={isSubmitting}
+                disabled={isSubmitting || isSalesClosed}
               />
               <div className={styles.qtyRow}>
                 <label className={styles.qtyLabel}>จำนวนบัตร:</label>
@@ -328,7 +401,7 @@ function EventPage({ event }) {
                     type="button"
                     className={`${styles.qtyDropdownTrigger} ${isQtyDropdownOpen ? styles.qtyDropdownTriggerOpen : ''}`}
                     onClick={() => setIsQtyDropdownOpen((prev) => !prev)}
-                    disabled={isSubmitting}
+                    disabled={isSubmitting || isSalesClosed}
                     aria-expanded={isQtyDropdownOpen}
                   >
                     <span className={styles.qtyTriggerLeft}>
@@ -413,7 +486,7 @@ function EventPage({ event }) {
                   accept="image/*"
                   className={styles.fileInputHidden}
                   onChange={(e) => setSlipFile(e.target.files[0] || null)}
-                  disabled={isSubmitting}
+                  disabled={isSubmitting || isSalesClosed}
                 />
                 {slipPreview ? (
                   <>
@@ -446,9 +519,13 @@ function EventPage({ event }) {
               <button
                 className={styles.confirmButton}
                 onClick={handleBooking}
-                disabled={!name || !phone || !slipFile || isSubmitting}
+                disabled={!name || !phone || !slipFile || isSubmitting || isSalesClosed}
               >
-                {isSubmitting ? 'กำลังจอง...' : 'ยืนยันการจอง'}
+                {isSalesClosed
+                  ? 'ปิดรับจองแล้ว'
+                  : isSubmitting
+                  ? 'กำลังจอง...'
+                  : 'ยืนยันการจอง'}
               </button>
             </div>
           </div>
